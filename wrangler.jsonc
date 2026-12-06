@@ -3,6 +3,8 @@
   // (zone on the same Cloudflare account, bought 07.11.2026). Same pattern as the plumber site.
   // Publish: deploy.bat (npm run build -> npx wrangler deploy).
   "name": "melodycraft",
+  // Runs only for /api/* (run_worker_first below): POST /api/brief emails the order brief to us.
+  "main": "worker/index.ts",
   "routes": [
     { "pattern": "melodycraft.io", "custom_domain": true },
     { "pattern": "www.melodycraft.io", "custom_domain": true }
@@ -13,6 +15,15 @@
   },
   "assets": {
     "directory": "dist",
-    "not_found_handling": "single-page-application"
+    "binding": "ASSETS",
+    "not_found_handling": "single-page-application",
+    "run_worker_first": ["/api/*"]
+  },
+  // Email Routing is on for melodycraft.io. The binding has no recipient restriction of its own;
+  // the code sends only to the secret BRIEF_TO (npx wrangler secret put BRIEF_TO), kept out of this
+  // public repo, and Cloudflare delivers only to verified destination addresses of the account.
+  "send_email": [{ "name": "EMAIL" }],
+  "vars": {
+    "BRIEF_FROM": "orders@melodycraft.io"
   }
 }

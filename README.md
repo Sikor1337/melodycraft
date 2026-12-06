@@ -4,9 +4,9 @@ Custom songs, written and produced just for you — studio quality, delivered in
 
 Single-page React + TypeScript marketing/storefront site (Vite + Tailwind CSS v4) for a
 custom-song service aimed at a US audience. A customer shares their story, professional
-producers craft a finished track, and checkout redirects to Stripe. No backend and no AI
-integration — the order form is a front-end brief. Accounts/login are deferred to a future
-1.0; the MVP has no login.
+producers craft a finished track, and checkout redirects to Stripe. No AI integration; the
+only server code is one small Worker endpoint that emails the order brief to us (§5).
+Accounts/login are deferred to a future 1.0; the MVP has no login.
 
 🔗 **Live site:** https://melodycraft.io/ (Cloudflare, since 07.11.2026). The old address
 https://sikor1337.github.io/melodycraft.org/ still serves the frozen July build from `docs/`.
@@ -43,7 +43,8 @@ redirects to **Stripe Payment Links**; an "Email my order" fallback shows if a l
 - 💬 **Testimonials & stats** ("10,000+ customers") — placeholder text.
 - 💳 **Stripe** — currently **test-mode** links (sandbox account `$ikor sandbox`). Go live
   = create live links + swap them in (see §6).
-- 📨 **Orders** — the brief is emailed via Web3Forms on "Pay" click (needs the key, §6); no
+- 📨 **Orders** — on "Pay" click the brief goes to our Worker (`POST /api/brief`), which
+  emails it through Cloudflare Email Routing (needs the `BRIEF_TO` secret, §6); no
   database. Accounts/login are out of MVP scope.
 
 ---
@@ -77,8 +78,12 @@ No API keys or environment variables required to run.
   future 1.0; the MVP has no login. Navigation is hash-based smooth-scroll, no router.
 - `src/types.ts` — shared types: `Tier` (`standard | premium | signature`), `SongOrder`,
   `OrderItem`, and `TIER_PRICE` (`9.99 / 39.99 / 89.99`) + `TIER_LABEL` / `TIER_NOTE`.
-- `src/config.ts` — `STRIPE_PAYMENT_LINKS` (one URL per tier), `CONTACT_EMAIL`,
-  `WEB3FORMS_ACCESS_KEY`.
+- `src/config.ts` — `STRIPE_PAYMENT_LINKS` (one URL per tier) and `CONTACT_EMAIL`.
+- `src/sendBrief.ts` — on "Pay" posts the brief to `/api/brief` (fire-and-forget, never
+  blocks the payment).
+- `worker/` — the only server code. `index.ts` answers `POST /api/brief` (Origin check, size
+  limit) and sends the email; `brief.ts` validates the brief and writes the email, taking plan
+  and price from `src/types.ts`. Tests sit next to them.
 - `src/components/` — all UI, one `export const` React.FC per PascalCase file.
 - `src/components/TrackPlayer.tsx` — custom on-brand audio card; plays a track's 30s Spotify
   preview mp3 (`p.scdn.co`) inline (cover, play/pause, seekable bar; one plays at a time).
@@ -98,7 +103,7 @@ Mobile-first. No gradients-on-text, no neon glows, no `glass`/`indigo/fuchsia/sl
 
 `npm run lint` (`tsc --noEmit`) is the primary check — `strict`, `noUnusedLocals`,
 `noUnusedParameters`, so unused imports fail the build. Vitest suite covers pricing/checkout/
-types. No ESLint or formatter.
+types and the brief Worker (`worker/*.test.ts`). No ESLint or formatter.
 
 ---
 
@@ -110,6 +115,12 @@ zone is on the same Cloudflare account. `vite.config.ts` builds to `dist/` (giti
 `base: '/'`. To publish: run **`deploy.bat`** (lint → tests → build → `npx wrangler deploy`);
 it needs a wrangler login on the computer (`npx wrangler whoami`). Nothing is committed by
 the deploy — commit source changes yourself.
+
+The Worker script `worker/index.ts` runs only for `/api/*` (`assets.run_worker_first`);
+every page and file is served from `dist/` as before. `POST /api/brief` emails the brief
+through the `send_email` binding to the secret `BRIEF_TO` (one-time setup, §6). To try it
+locally: `npm run build`, then `npx wrangler dev --var BRIEF_TO:inbox@example.com` — the
+email is not sent, wrangler prints it and saves the text under `.wrangler/tmp/email/`.
 
 Before that the site was on GitHub Pages from `main` → `/docs`. `docs/` is that old build,
 frozen; it still serves https://sikor1337.github.io/melodycraft.org/. The Actions workflows
@@ -128,10 +139,11 @@ session with the Stripe plugin connected in live mode and say "go live".
    Streaming for a Year $39.99, Streaming for Life $89.99). Each: one-time, USD, no shipping
    address, after-payment redirect to `https://melodycraft.io/?paid=1`.
    Live URLs look like `https://buy.stripe.com/xxxx` — **no `test_` segment**.
-3. **Web3Forms key** — https://web3forms.com, enter the inbox for briefs
-   (e.g. hello@melodycraft.io); the free key arrives by email.
-4. **Paste into `src/config.ts`** — the 3 live URLs into `STRIPE_PAYMENT_LINKS`; the key into
-   `WEB3FORMS_ACCESS_KEY`.
+3. **Brief inbox (one time)** — the address that receives briefs must be a verified
+   destination address in Cloudflare Email Routing
+   ([docs](https://developers.cloudflare.com/email-service/configuration/destination-addresses/)).
+   Store it as a secret, never in this public repo: `npx wrangler secret put BRIEF_TO`.
+4. **Paste into `src/config.ts`** — the 3 live URLs into `STRIPE_PAYMENT_LINKS`.
 5. **Ship** — `deploy.bat` (it runs lint and tests first).
 6. **Verify live** — run the order flow, confirm the brief email (with `MC-...` reference)
    arrives on "Pay" click, Stripe URL has no `test_` and shows the right plan/price. Don't use

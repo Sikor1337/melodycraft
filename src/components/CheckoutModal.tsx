@@ -36,7 +36,7 @@ export const CheckoutModal: React.FC<CheckoutModalProps> = ({ isOpen, onClose, i
     } catch {
       /* ignore storage failures */
     }
-    sendBriefEmail(item.order, item.tier, item.price, ref);
+    sendBriefEmail(item.order, item.tier, ref);
     const sep = paymentLink.includes('?') ? '&' : '?';
     window.location.href = `${paymentLink}${sep}client_reference_id=${ref}`;
   };
